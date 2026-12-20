@@ -12,18 +12,34 @@
 
 GALAXY RAID is a single-player, canvas-rendered fixed shooter. Your interceptor is locked to the bottom of the screen; an armada sweeps in from the top, locks into formation, and launches curved dive attacks. Shoot the formation for base points, or wait for a dive and shoot the diver for double. Clear the wave, bank a sector bonus, and face a harder one. Three ships to start; earn more by scoring.
 
-Built with **React 18 + TypeScript + Vite + Tailwind CSS v4**. No game libraries — the engine, sprites, particles, and audio are all hand-rolled.
+Built with **React 18 + TypeScript + Vite + Tailwind CSS v4**. No game libraries — the engine, sprites, particles, and audio are all hand-rolled. It runs in the browser and ships as a desktop app for macOS and Windows (via [Tauri](https://tauri.app)).
 
 ---
 
 ## Play
+
+### Desktop app
+
+Download the latest installer from the [Releases page](https://github.com/tdfleming/GalaxyRaid/releases/latest):
+
+| Platform | File |
+|---|---|
+| macOS (Apple Silicon and Intel) | `Galaxy.Raid_<version>_universal.dmg` |
+| Windows | `Galaxy.Raid_<version>_x64-setup.exe` (or the `.msi`) |
+
+The builds are not code-signed yet, so the first launch shows a warning:
+
+- **macOS:** if it says the app "can't be opened", right-click it and choose **Open**, or allow it under **System Settings → Privacy & Security**.
+- **Windows:** if SmartScreen warns about an unknown publisher, click **More info → Run anyway**.
+
+### From source
 
 ```bash
 npm install
 npm run dev        # local dev server
 ```
 
-Then open the printed URL and press **Enter** (or click **START MISSION**).
+Then open the printed URL and press **Enter** (or click **START MISSION**). To run it in a desktop window instead, use `npm run desktop:dev` (needs a Rust toolchain).
 
 ### Controls
 
@@ -92,6 +108,11 @@ src/
     ├── engine.ts       # GalaxyEngine — the whole simulation & renderer
     ├── sprites.ts      # Pixel-art patterns (shared by canvas + DOM menus)
     └── audio.ts        # WebAudio synth — every SFX generated, no assets
+
+src-tauri/              # Tauri desktop wrapper (config, icons, minimal Rust entry point)
+app-icon.svg            # Source art for the app icons
+.github/workflows/
+└── release.yml         # Builds macOS/Windows installers when a v* tag is pushed
 ```
 
 ### `src/game/engine.ts` — the engine
@@ -104,7 +125,7 @@ src/
 
 ### `src/game/audio.ts` — synthesized sound
 
-All audio is generated with the WebAudio API (oscillators + filtered noise) — no audio files. Laser zaps, enemy fire, hits, two explosion tiers, the dive swoosh, the wave-start arpeggio, the EXTEND fanfare, and the game-over descent. The context is unlocked on first user gesture and honors the mute toggle.
+All audio is generated with the WebAudio API (oscillators + filtered noise) — no audio files. Laser zaps, enemy fire, hits, two explosion tiers, the dive swoosh, the wave-start arpeggio, the EXTEND fanfare, the powerup pickup chime and expiry tone, the shield deflect, and the game-over descent. The context is unlocked on first user gesture and honors the mute toggle.
 
 ### `src/App.tsx` — the cabinet
 
@@ -112,7 +133,7 @@ The play field is wrapped in an arcade-cabinet bezel with corner brackets, a **s
 
 ### Design
 
-- **Type:** Press Start 2P (display / HUD numerals) + Chakra Petch (body / descriptions).
+- **Type:** Press Start 2P (display / HUD numerals) + Chakra Petch (body / descriptions), loaded from Google Fonts — offline (including the desktop app without a connection) the game falls back to system fonts.
 - **Palette:** deep space blue-black `#05061a` base with solar yellow `#ffd23f`, alert red `#ff3b5c`, spore magenta `#c05cff`, bio green `#3dff7c`, and photon cyan `#3fe8ff`.
 - Fully responsive and touch-playable; the cabinet letterboxes itself to the viewport height.
 
@@ -128,11 +149,13 @@ The play field is wrapped in an arcade-cabinet bezel with corner brackets, a **s
 | `npm run desktop:dev` | Run the game in a desktop window (Tauri) with hot reload |
 | `npm run desktop:build` | Build the desktop app and installer for the current OS |
 
-### Desktop app
+### Desktop builds and releases
 
 The game ships as a desktop app through [Tauri](https://tauri.app), which wraps the web build in the system webview (WebView2 on Windows, WebKit on macOS). The Tauri project is in `src-tauri/`, and the desktop scripts need a Rust toolchain.
 
-To publish a release, bump `version` in `package.json`, commit, and push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). The `release` GitHub Actions workflow then builds a universal macOS `.dmg` and Windows `.msi`/`.exe` installers and attaches them to a **draft** release for you to review and publish. The builds are not code-signed, so macOS Gatekeeper and Windows SmartScreen show warnings on first launch.
+To publish a release, bump `version` in `package.json`, commit, and push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). The `release` GitHub Actions workflow then builds a universal macOS `.dmg` and Windows `.msi`/`.exe` installers and attaches them to a **draft** release for you to review and publish. The macOS job also uploads `Galaxy.Raid_<version>_universal.app.tar.gz`, which is only needed for Tauri's auto-updater (not set up); delete it from the draft before publishing. The builds are not code-signed, so macOS Gatekeeper and Windows SmartScreen show warnings on first launch.
+
+The first release, [v0.1.0](https://github.com/tdfleming/GalaxyRaid/releases/tag/v0.1.0), was published on 2026-12-20.
 
 The app icon is generated from `app-icon.svg` with `npx tauri icon app-icon.svg`.
 
