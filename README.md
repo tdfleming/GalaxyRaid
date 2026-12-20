@@ -125,6 +125,16 @@ The play field is wrapped in an arcade-cabinet bezel with corner brackets, a **s
 | `npm run dev` | Start the Vite dev server |
 | `npm run build` | Production build to `dist/` |
 | `npm run typecheck` | TypeScript check only (`tsc --noEmit`) |
+| `npm run desktop:dev` | Run the game in a desktop window (Tauri) with hot reload |
+| `npm run desktop:build` | Build the desktop app and installer for the current OS |
+
+### Desktop app
+
+The game ships as a desktop app through [Tauri](https://tauri.app), which wraps the web build in the system webview (WebView2 on Windows, WebKit on macOS). The Tauri project is in `src-tauri/`, and the desktop scripts need a Rust toolchain.
+
+To publish a release, bump `version` in `package.json`, commit, and push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). The `release` GitHub Actions workflow then builds a universal macOS `.dmg` and Windows `.msi`/`.exe` installers and attaches them to a **draft** release for you to review and publish. The builds are not code-signed, so macOS Gatekeeper and Windows SmartScreen show warnings on first launch.
+
+The app icon is generated from `app-icon.svg` with `npx tauri icon app-icon.svg`.
 
 ---
 

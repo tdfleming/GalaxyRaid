@@ -1,0 +1,64 @@
+# Builds the desktop installers and attaches them to a draft GitHub Release.
+# To release: bump "version" in package.json, commit, then push a matching tag:
+#   git tag v0.1.0 && git push origin v0.1.0
+# Review the draft release on GitHub and publish it.
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest # one universal .dmg for Apple Silicon and Intel
+            args: --target universal-apple-darwin
+          - platform: windows-latest # .msi and NSIS .exe
+            args: ''
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # tauri build runs `npm run build` itself (beforeBuildCommand).
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__ # __VERSION__ is the app version from package.json
+          releaseName: 'Galaxy Raid v__VERSION__'
+          releaseBody: |
+            Download the installer for your platform below.
+
+            These builds are not code-signed yet:
+            - **macOS:** if it says the app "can't be opened", right-click it and choose Open, or allow it under System Settings → Privacy & Security.
+            - **Windows:** if SmartScreen warns about an unknown publisher, click "More info" → "Run anyway".
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

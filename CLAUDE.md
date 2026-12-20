@@ -13,6 +13,8 @@ npm install
 npm run dev        # Vite dev server on port 3000 (strictPort, host 0.0.0.0)
 npm run build      # production build to dist/
 npm run typecheck  # tsc --noEmit (the only static check)
+npm run desktop:dev    # Tauri desktop window (needs Rust)
+npm run desktop:build  # desktop app + installer for the current OS
 ```
 
 The project has no test suite and no linter. Verify a change with `npm run typecheck`, then play it in the browser.
@@ -27,6 +29,7 @@ The core rule: **React owns the chrome, and the engine owns the simulation.**
 - `src/App.tsx`: builds the engine once in a `useEffect` and tears it down with `destroy()`. The engine reports state to React only through three callbacks, `onHud`, `onPhase` and `onMute` (`EngineCallbacks`). React calls back into the engine through methods such as `startGame()`, `togglePause()`, `toMenu()` and `setMuted()`. The HUD, menu, pause and game-over screens are DOM overlays, not drawn on the canvas. New state that the UI needs to show should go through these callbacks; do not read engine fields from React.
 - `src/game/sprites.ts`: pixel art written as string grids mapped through `PALETTE` (`'.'` = empty). This file is the **single source of truth for the art**. The engine pre-renders every sprite to offscreen canvases at startup (2 flap frames plus a white hit-flash silhouette), and `App.tsx` renders the same grids as inline SVG through `PixelSprite`. A change to a sprite therefore changes both.
 - `src/game/audio.ts`: every sound effect is synthesized with WebAudio (oscillators and filtered noise), and the project ships no audio assets. The audio context unlocks on the first user gesture.
+- `src-tauri/`: the Tauri desktop wrapper. It has no custom Rust code; it loads `dist/` in a native window. Its version comes from `package.json`. Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds macOS and Windows installers into a draft GitHub Release.
 
 ### Engine internals
 
