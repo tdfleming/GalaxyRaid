@@ -1,4 +1,4 @@
-import { ENEMY_INFO, PALETTE, SHIP, type EnemyKind } from './sprites'
+import { ENEMY_INFO, PALETTE, POWERUP_INFO, SHIP, type EnemyKind, type PowerKind } from './sprites'
 import { AudioEngine } from './audio'
 
 export const VIEW_W = 720
@@ -60,6 +60,14 @@ interface Bullet {
   vy: number
   friendly: boolean
   color: string
+  half?: boolean // one bolt of a bounce pair: counts as half a shot against the cap
+  bounces?: number // wall reflections left (bounce bolts only)
+}
+
+interface Capsule {
+  kind: PowerKind
+  x: number
+  y: number
 }
 
 interface Particle {
@@ -103,6 +111,26 @@ const PLAYER_Y = VIEW_H - 130
 const PLAYER_SPEED = 440
 const BULLET_SPEED = 800
 const HI_KEY = 'galaxy-raid-hi'
+
+// powerups
+const DROP_CHANCE = 0.1 // per scored kill; doubled for kills made on the dive
+const CAPSULE_FALL = 150
+const POWER_DUR: Record<PowerKind, number> = { shield: 8, rapid: 10, bounce: 10 }
+const POWER_COLOR = Object.fromEntries(POWERUP_INFO.map((i) => [i.key, i.color])) as Record<PowerKind, string>
+const POWER_KINDS = POWERUP_INFO.map((i) => i.key)
+const BOUNCE_ANGLE = (30 * Math.PI) / 180 // steep enough to reach a wall from mid-screen
+const MAX_BOUNCES = 3
+
+const makePlayer = (alive: boolean, invuln: number) => ({
+  x: VIEW_W / 2,
+  alive,
+  invuln,
+  respawnT: 0,
+  cooldown: 0,
+  shield: 0,
+  rapid: 0,
+  bounce: 0,
+})
 
 const ENEMY_SIZE: Record<EnemyKind, { hw: number; hh: number; px: number; color: string }> = {
   bee: { hw: 22, hh: 15, px: 4, color: '#ffd23f' },
@@ -152,8 +180,9 @@ export class GalaxyEngine {
   private pointerX: number | null = null
   private pointerFire = false
 
-  private player = { x: VIEW_W / 2, alive: false, invuln: 0, respawnT: 0, cooldown: 0 }
+  private player = makePlayer(false, 0)
   private bullets: Bullet[] = []
+  private capsules: Capsule[] = []
   private enemies: Enemy[] = []
   private particles: Particle[] = []
   private popups: Popup[] = []
@@ -177,6 +206,7 @@ export class GalaxyEngine {
   private spr: Record<EnemyKind, HTMLCanvasElement[]> = { bee: [], moth: [], boss: [] }
   private sprFlash: Record<EnemyKind, HTMLCanvasElement[]> = { bee: [], moth: [], boss: [] }
   private shipSpr: HTMLCanvasElement
+  private capSpr = {} as Record<PowerKind, HTMLCanvasElement>
   private bg: HTMLCanvasElement
 
   private onKeyDown = (e: KeyboardEvent) => this.keyDown(e)
@@ -214,6 +244,7 @@ export class GalaxyEngine {
       this.sprFlash[info.key] = info.frames.map((f) => makeSprite(f, px, true))
     }
     this.shipSpr = makeSprite(SHIP, 4, false)
+    for (const info of POWERUP_INFO) this.capSpr[info.key] = makeSprite(info.sprite, 3, false)
     this.bg = this.makeBackground()
 
     for (let i = 0; i < 120; i++) {
@@ -269,11 +300,12 @@ export class GalaxyEngine {
     this.wave = 1
     this.nextLifeAt = 15000
     this.bullets = []
+    this.capsules = []
     this.popups = []
     this.clearing = false
     this.overTimer = -1
     this.redFlash = 0
-    this.player = { x: VIEW_W / 2, alive: true, invuln: 2.2, respawnT: 0, cooldown: 0 }
+    this.player = makePlayer(true, 2.2)
     this.mode = 'play'
     this.phase = 'playing'
     this.spawnWave(1)
@@ -298,6 +330,7 @@ export class GalaxyEngine {
     this.phase = 'menu'
     this.mode = 'attract'
     this.bullets = []
+    this.capsules = []
     this.popups = []
     this.banner = null
     this.player.alive = false
@@ -402,6 +435,7 @@ export class GalaxyEngine {
     this.updatePlayer(dt)
     this.updateEnemies(dt)
     this.updateBullets(dt)
+    this.updateCapsules(dt)
     this.collide(dt)
 
     // wave cleared?
@@ -458,6 +492,7 @@ export class GalaxyEngine {
         if (p.respawnT <= 0) {
           p.alive = true
           p.invuln = 2.4
+          p.cooldown = 0
           p.x = VIEW_W / 2
         }
       }
@@ -465,6 +500,14 @@ export class GalaxyEngine {
     }
     p.invuln = Math.max(0, p.invuln - dt)
     p.cooldown -= dt
+    for (const k of POWER_KINDS) {
+      if (p[k] <= 0) continue
+      p[k] -= dt
+      if (p[k] <= 0) {
+        p[k] = 0
+        this.audio.powerDown()
+      }
+    }
 
     let dir = 0
     if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) dir -= 1
@@ -477,10 +520,27 @@ export class GalaxyEngine {
     p.x = clamp(p.x, 36, VIEW_W - 36)
 
     const firing = this.keys.has('Space') || this.pointerFire
-    const mine = this.bullets.filter((b) => b.friendly).length
-    if (firing && p.cooldown <= 0 && mine < 2) {
-      p.cooldown = 0.16
-      this.bullets.push({ x: p.x, y: PLAYER_Y - 26, vx: 0, vy: -BULLET_SPEED, friendly: true, color: '#ffffff' })
+    // a bounce pair counts as one shot; rapid fire doubles both the rate and the on-screen cap
+    const mine = this.bullets.reduce((n, b) => n + (b.friendly ? (b.half ? 0.5 : 1) : 0), 0)
+    const rapid = p.rapid > 0
+    if (firing && p.cooldown <= 0 && mine < (rapid ? 4 : 2)) {
+      p.cooldown = rapid ? 0.08 : 0.16
+      if (p.bounce > 0) {
+        for (const side of [-1, 1]) {
+          this.bullets.push({
+            x: p.x,
+            y: PLAYER_Y - 26,
+            vx: side * Math.sin(BOUNCE_ANGLE) * BULLET_SPEED,
+            vy: -Math.cos(BOUNCE_ANGLE) * BULLET_SPEED,
+            friendly: true,
+            color: POWER_COLOR.bounce,
+            half: true,
+            bounces: MAX_BOUNCES,
+          })
+        }
+      } else {
+        this.bullets.push({ x: p.x, y: PLAYER_Y - 26, vx: 0, vy: -BULLET_SPEED, friendly: true, color: '#ffffff' })
+      }
       this.audio.shoot()
       this.burst(p.x, PLAYER_Y - 30, 3, '#3fe8ff', 60)
     }
@@ -662,8 +722,37 @@ export class GalaxyEngine {
     for (const b of this.bullets) {
       b.x += b.vx * dt
       b.y += b.vy * dt
+      if (b.bounces && ((b.x < 6 && b.vx < 0) || (b.x > VIEW_W - 6 && b.vx > 0))) {
+        b.vx = -b.vx
+        b.x = clamp(b.x, 6, VIEW_W - 6)
+        b.bounces--
+        this.burst(b.x, b.y, 4, b.color, 110)
+      }
     }
     this.bullets = this.bullets.filter((b) => b.y > -40 && b.y < VIEW_H + 50 && b.x > -40 && b.x < VIEW_W + 40)
+  }
+
+  // ---------------------------------------------------------------- powerups
+  private updateCapsules(dt: number) {
+    const p = this.player
+    this.capsules = this.capsules.filter((c) => {
+      c.y += CAPSULE_FALL * dt
+      if (p.alive && Math.abs(c.x - p.x) < 34 && Math.abs(c.y - PLAYER_Y) < 28) {
+        this.collect(c.kind)
+        return false
+      }
+      return c.y < VIEW_H + 30
+    })
+  }
+
+  private collect(kind: PowerKind) {
+    const p = this.player
+    const info = POWERUP_INFO.find((i) => i.key === kind)!
+    p[kind] = POWER_DUR[kind]
+    this.popups.push({ x: p.x, y: PLAYER_Y - 50, text: info.name, life: 1.2, color: info.color })
+    this.burst(p.x, PLAYER_Y, 14, info.color, 200)
+    this.ring(p.x, PLAYER_Y, info.color)
+    this.audio.powerup()
   }
 
   // -------------------------------------------------------------- collisions
@@ -697,7 +786,22 @@ export class GalaxyEngine {
       }
     }
 
-    if (p.alive && p.invuln <= 0) {
+    if (p.alive && p.shield > 0) {
+      // shield: enemy bullets fizzle on the barrier and ramming divers are destroyed (and scored)
+      for (const b of this.bullets) {
+        if (b.friendly) continue
+        if (Math.abs(b.x - p.x) < 32 && Math.abs(b.y - PLAYER_Y) < 30) {
+          this.burst(b.x, b.y, 5, POWER_COLOR.shield, 140)
+          this.audio.deflect()
+          b.y = 99999
+        }
+      }
+      for (const e of this.enemies) {
+        if (e.dead || e.state !== 'dive') continue
+        const s = ENEMY_SIZE[e.kind]
+        if (Math.abs(e.x - p.x) < s.hw + 26 && Math.abs(e.y - PLAYER_Y) < s.hh + 24) this.killEnemy(e, true)
+      }
+    } else if (p.alive && p.invuln <= 0) {
       for (const b of this.bullets) {
         if (b.friendly) continue
         if (Math.abs(b.x - p.x) < 18 && Math.abs(b.y - PLAYER_Y) < 14) {
@@ -706,7 +810,7 @@ export class GalaxyEngine {
           break
         }
       }
-      if (p.alive && p.invuln <= 0) {
+      if (p.alive) {
         for (const e of this.enemies) {
           if (e.dead || e.state !== 'dive') continue
           const s = ENEMY_SIZE[e.kind]
@@ -742,6 +846,11 @@ export class GalaxyEngine {
         life: 0.9,
         color: e.state === 'dive' ? '#ffd23f' : '#9fd8ff',
       })
+      // one capsule at a time
+      if (this.capsules.length === 0 && Math.random() < DROP_CHANCE * (e.state === 'dive' ? 2 : 1)) {
+        const kind = POWER_KINDS[Math.floor(Math.random() * POWER_KINDS.length)]
+        this.capsules.push({ kind, x: clamp(e.x, 30, VIEW_W - 30), y: e.y })
+      }
       this.emitHud()
     }
   }
@@ -750,6 +859,7 @@ export class GalaxyEngine {
     const p = this.player
     p.alive = false
     p.respawnT = 1.25
+    p.shield = p.rapid = p.bounce = 0 // powerups are lost with the ship
     this.burst(p.x, PLAYER_Y, 26, '#ffffff', 300)
     this.burst(p.x, PLAYER_Y, 16, '#ff3b5c', 240)
     this.burst(p.x, PLAYER_Y, 12, '#3fe8ff', 200)
@@ -860,6 +970,18 @@ export class GalaxyEngine {
       }
     }
 
+    // powerup capsules
+    for (const cap of this.capsules) {
+      const spr = this.capSpr[cap.kind]
+      const bob = Math.sin(this.time * 6 + cap.y * 0.02) * 2
+      c.fillStyle = 'rgba(5,6,26,0.85)'
+      c.fillRect(cap.x - spr.width / 2 + 2, cap.y - spr.height / 2 + 2, spr.width - 4, spr.height - 4)
+      c.shadowColor = POWER_COLOR[cap.kind]
+      c.shadowBlur = 12 + bob * 2
+      c.drawImage(spr, cap.x - spr.width / 2, cap.y - spr.height / 2)
+      c.shadowBlur = 0
+    }
+
     // player
     const p = this.player
     if (this.mode === 'play' && p.alive) {
@@ -890,12 +1012,37 @@ export class GalaxyEngine {
           c.stroke()
         }
       }
+      // shield barrier: solid until its last 2 seconds, then blinking
+      if (p.shield > 2 || (p.shield > 0 && Math.floor(this.time * 10) % 2 === 0)) {
+        c.strokeStyle = POWER_COLOR.shield
+        c.fillStyle = 'rgba(63,232,255,0.1)'
+        c.lineWidth = 3
+        c.beginPath()
+        c.arc(p.x, PLAYER_Y, 36 + Math.sin(this.time * 9) * 1.5, 0, Math.PI * 2)
+        c.fill()
+        c.stroke()
+      }
+      // remaining-time bars under the ship, one per active powerup
+      let row = 0
+      for (const k of POWER_KINDS) {
+        if (p[k] <= 0) continue
+        const y = PLAYER_Y + 38 + row++ * 6
+        c.fillStyle = 'rgba(255,255,255,0.14)'
+        c.fillRect(p.x - 22, y, 44, 3)
+        c.fillStyle = POWER_COLOR[k]
+        c.fillRect(p.x - 22, y, 44 * clamp(p[k] / POWER_DUR[k], 0, 1), 3)
+      }
     }
 
     // bullets (additive)
     c.globalCompositeOperation = 'lighter'
     for (const b of this.bullets) {
-      if (b.friendly) {
+      if (b.friendly && b.half) {
+        c.fillStyle = 'rgba(61,255,124,0.4)'
+        c.fillRect(b.x - 5, b.y - 5, 10, 10)
+        c.fillStyle = '#eaffef'
+        c.fillRect(b.x - 2.5, b.y - 2.5, 5, 5)
+      } else if (b.friendly) {
         c.fillStyle = 'rgba(63,232,255,0.35)'
         c.fillRect(b.x - 4, b.y - 12, 8, 24)
         c.fillStyle = '#ffffff'

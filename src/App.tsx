@@ -5,7 +5,7 @@ import {
   type HudState,
   type GameOverInfo,
 } from './game/engine'
-import { ENEMY_INFO, SHIP, PALETTE } from './game/sprites'
+import { ENEMY_INFO, POWERUP_INFO, SHIP, PALETTE } from './game/sprites'
 
 /* ------------------------------------------------------------------- input */
 
@@ -135,6 +135,20 @@ function MenuScreen({ hud, onStart }: { hud: HudState; onStart: () => void }) {
           ))}
           <div className="mt-2 pt-2 border-t border-[#24327a] font-body text-[11px] text-[#7f93d8]">
             Diving hostiles pay <span className="text-flare font-semibold">×2</span> · Hornets take 2 hits
+          </div>
+          <div className="mt-2 pt-2 border-t border-[#24327a]">
+            <div className="font-arcade text-[9px] text-[#7f93d8] mb-2 tracking-widest">POWERUPS</div>
+            {POWERUP_INFO.map((p) => (
+              <div key={p.key} className="flex items-center justify-between py-1">
+                <span className="flex items-center gap-3">
+                  <PixelSprite rows={[...p.sprite]} scale={2} />
+                  <span className="font-arcade text-[10px]" style={{ color: p.color }}>
+                    {p.name}
+                  </span>
+                </span>
+                <span className="font-body text-[11px] text-[#7f93d8]">{p.desc}</span>
+              </div>
+            ))}
           </div>
         </div>
 

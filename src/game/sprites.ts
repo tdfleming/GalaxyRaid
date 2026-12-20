@@ -96,3 +96,46 @@ export const ENEMY_INFO = [
 ] as const
 
 export type EnemyKind = 'bee' | 'moth' | 'boss'
+
+// ---- Powerup capsules — a coloured shell around a white letter ----
+export const CAP_SHIELD = [
+  '.CCCCCCC.',
+  'C.......C',
+  'C..WWW..C',
+  'C..W....C',
+  'C..WWW..C',
+  'C....W..C',
+  'C..WWW..C',
+  'C.......C',
+  '.CCCCCCC.',
+]
+export const CAP_RAPID = [
+  '.OOOOOOO.',
+  'O.......O',
+  'O..WW...O',
+  'O..W.W..O',
+  'O..WW...O',
+  'O..W.W..O',
+  'O..W.W..O',
+  'O.......O',
+  '.OOOOOOO.',
+]
+export const CAP_BOUNCE = [
+  '.GGGGGGG.',
+  'G.......G',
+  'G..WW...G',
+  'G..W.W..G',
+  'G..WW...G',
+  'G..W.W..G',
+  'G..WW...G',
+  'G.......G',
+  '.GGGGGGG.',
+]
+
+export const POWERUP_INFO = [
+  { key: 'shield', name: 'SHIELD', desc: '8s barrier', color: '#3fe8ff', sprite: CAP_SHIELD },
+  { key: 'rapid', name: 'RAPID', desc: '2× fire rate', color: '#ff8a2a', sprite: CAP_RAPID },
+  { key: 'bounce', name: 'BOUNCE', desc: 'wall-bounce shots', color: '#3dff7c', sprite: CAP_BOUNCE },
+] as const
+
+export type PowerKind = 'shield' | 'rapid' | 'bounce'

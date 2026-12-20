@@ -34,5 +34,6 @@ The core rule: **React owns the chrome, and the engine owns the simulation.**
 - Each enemy runs a state machine: `pending → enter → form → dive` (a finished dive wraps back to `enter`). Entry and dive paths are cubic beziers evaluated per frame (`bez()`), with no physics integration. Dives aim at the player's position when the dive starts.
 - The enemy kinds are `bee`, `moth` and `boss` (shown in the UI as STINGER, MANTIS and HORNET). A boss takes 2 hits.
 - Particle and bullet counts are capped (420 and 60) for performance. The player can have at most 2 bullets on screen at once, a deliberate game rule.
+- Powerups (`shield`, `rapid`, `bounce`, listed in `POWERUP_INFO` in `sprites.ts`) drop as falling capsules from scored kills. Active ones are timers on the `player` object, drawn on the canvas (not the React HUD). A bounce shot is a pair of bullets flagged `half`, which count as half a shot each against the on-screen cap.
 - The tuning constants (`CELL_W`, `CELL_H`, `FORM_TOP`, `PLAYER_SPEED`, `BULLET_SPEED`, the wave difficulty ramps) sit near the top of `engine.ts` and inside `update`/`updateEnemies`.
 - The high score is saved to `localStorage` under the key `galaxy-raid-hi`.
