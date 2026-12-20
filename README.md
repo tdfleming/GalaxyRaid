@@ -66,6 +66,10 @@ From **wave 2**, a random HORNET also snaps a twin sniper burst directly at you 
 ## Rules & Scoring
 
 - **Two shots on screen, max.** Classic Galaga rule — you can only have two of your own bullets live at once, so timing matters more than spray.
+- **Powerups.** A scored kill has a 10% chance (20% on a dive kill) to drop a capsule; one capsule falls at a time and you collect it by flying into it. Different powerups run together, collecting one you already have resets its timer, and all are lost with the ship. Timer bars under the ship show what is active.
+  - **SHIELD** (cyan, 8 s) — enemy bullets fizzle on the barrier, and divers that ram you are destroyed and scored.
+  - **RAPID** (orange, 10 s) — fire cooldown halves and the on-screen shot cap rises from two to four.
+  - **BOUNCE** (green, 10 s) — each shot becomes a pair of bolts angled 30° left and right that reflect off the side walls (up to 3 times). A pair counts as one shot against the cap.
 - **Player bullets:** white bolts, 800 px/s. **Enemy bullets** speed up each wave (250 → 440 px/s).
 - **Wave clear bonus:** `+500 × wave number`, with a `WAVE n CLEAR` banner.
 - **EXTEND!** — gain an extra life for every **15,000 points** (up to 6 lives on screen).
@@ -133,5 +137,6 @@ All the feel lives in a handful of constants at the top of `src/game/engine.ts`:
 - dive interval & max simultaneous divers (`1.75 − wave × 0.15`, divers cap at 4)
 - enemy bullet speed ramp (`250 + wave × 26`, capped at 440)
 - formation geometry (`CELL_W`, `CELL_H`, `FORM_TOP`) and sway amplitude
+- powerups: `DROP_CHANCE`, `CAPSULE_FALL`, `POWER_DUR`, `BOUNCE_ANGLE`, `MAX_BOUNCES`
 
 Adjust those to make the swarm gentler or crueler.

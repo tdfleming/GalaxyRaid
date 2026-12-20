@@ -104,6 +104,16 @@ export class AudioEngine {
     const notes = [392, 330, 262, 196, 131]
     notes.forEach((n, i) => this.tone('sawtooth', n, n * 0.98, 0.22, 0.1, i * 0.18))
   }
+  powerup() {
+    const notes = [660, 880, 1320]
+    notes.forEach((n, i) => this.tone('triangle', n, n * 1.02, 0.09, 0.12, i * 0.06))
+  }
+  powerDown() {
+    this.tone('triangle', 520, 260, 0.22, 0.08)
+  }
+  deflect() {
+    this.tone('sine', 1400, 900, 0.07, 0.1)
+  }
   ui() {
     this.tone('square', 700, 900, 0.06, 0.07)
   }
