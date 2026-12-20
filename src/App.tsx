@@ -6,6 +6,7 @@ import {
   type GameOverInfo,
 } from './game/engine'
 import { ENEMY_INFO, POWERUP_INFO, SHIP, PALETTE } from './game/sprites'
+import { useDesktopUpdate } from './updater'
 
 /* ------------------------------------------------------------------- input */
 
@@ -245,6 +246,50 @@ function GameOverScreen({ info, onRetry, onMenu }: { info: GameOverInfo; onRetry
 
 /* ----------------------------------------------------------------------- app */
 
+/* ---------------------------------------------------------------- updates */
+
+// Desktop app only: offers a newer release found by the updater. Shown on the
+// menu and game-over screens so it never interrupts a run.
+function UpdateBanner() {
+  const ref = useStopPointerDown<HTMLDivElement>()
+  const { state, install, dismiss } = useDesktopUpdate()
+  if (state.kind === 'none') return null
+  return (
+    <div ref={ref} className="absolute inset-x-3 bottom-3 z-30 flex justify-center pointer-events-none">
+      <div className="hud-panel overlay-in pointer-events-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 py-3 max-w-md">
+        {state.kind === 'available' && (
+          <>
+            <span className="font-body text-sm text-[#cfe0ff]">
+              Update <span className="font-arcade text-[10px] text-photon">v{state.version}</span> is available.
+            </span>
+            <span className="flex gap-2">
+              <button onMouseDown={noFocusOnPress} onClick={install} className="btn-arcade btn-primary text-[9px] px-3 py-2">
+                UPDATE NOW
+              </button>
+              <button onMouseDown={noFocusOnPress} onClick={dismiss} className="btn-arcade btn-ghost text-[9px] px-3 py-2">
+                LATER
+              </button>
+            </span>
+          </>
+        )}
+        {state.kind === 'downloading' && (
+          <span className="font-arcade text-[9px] text-photon">
+            DOWNLOADING{state.percent !== null ? ` ${state.percent}%` : '…'}
+          </span>
+        )}
+        {state.kind === 'error' && (
+          <>
+            <span className="font-body text-sm text-alert">Update failed: {state.message}</span>
+            <button onMouseDown={noFocusOnPress} onClick={dismiss} className="btn-arcade btn-ghost text-[9px] px-3 py-2">
+              CLOSE
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
@@ -372,6 +417,7 @@ export default function App() {
           {phase === 'gameover' && info && (
             <GameOverScreen info={info} onRetry={() => eng()?.startGame()} onMenu={() => eng()?.toMenu()} />
           )}
+          {(phase === 'menu' || phase === 'gameover') && <UpdateBanner />}
         </div>
       </div>
     </div>

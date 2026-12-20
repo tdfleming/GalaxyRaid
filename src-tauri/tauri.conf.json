@@ -37,6 +37,16 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU2QjM3NDU3MTZBM0U1QkEKUldTNjVhTVdWM1N6NW81RWNjTW9NZmtNYlNtNjhhT0NPZ1ZaVC95L2RHSzljbC96UWRiQktLUkEK",
+      "endpoints": [
+        "https://github.com/tdfleming/GalaxyRaid/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
   }
 }
