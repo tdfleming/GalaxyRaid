@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   GalaxyEngine,
   type Phase,
@@ -6,6 +6,27 @@ import {
   type GameOverInfo,
 } from './game/engine'
 import { ENEMY_INFO, SHIP, PALETTE } from './game/sprites'
+
+/* ------------------------------------------------------------------- input */
+
+// The engine listens for pointerdown natively on the frame; React's synthetic
+// stopPropagation runs at the root (above the frame) and is too late, so attach
+// a native listener that keeps UI pointer presses from steering/firing the ship.
+function useStopPointerDown<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const stop = (e: Event) => e.stopPropagation()
+    el.addEventListener('pointerdown', stop)
+    return () => el.removeEventListener('pointerdown', stop)
+  }, [])
+  return ref
+}
+
+// Stops a mouse press from focusing the button (keyboard Tab focus still works),
+// so a later Enter/Space doesn't re-activate it.
+const noFocusOnPress = (e: MouseEvent<HTMLElement>) => e.preventDefault()
 
 /* ------------------------------------------------------------------ sprites */
 
@@ -41,18 +62,18 @@ const LifeIcon = ({ dim = false }: { dim?: boolean }) => (
 /* -------------------------------------------------------------------- icons */
 
 const PauseGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+  <svg width="14" height="14" viewBox="0 0 14 14" className="w-[44%] h-[44%]" aria-hidden>
     <rect x="2.5" y="1.5" width="3.4" height="11" fill="currentColor" />
     <rect x="8.1" y="1.5" width="3.4" height="11" fill="currentColor" />
   </svg>
 )
 const PlayGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+  <svg width="14" height="14" viewBox="0 0 14 14" className="w-[44%] h-[44%]" aria-hidden>
     <path d="M3 1.5 12 7 3 12.5Z" fill="currentColor" />
   </svg>
 )
 const SoundGlyph = ({ muted }: { muted: boolean }) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+  <svg width="16" height="16" viewBox="0 0 16 16" className="w-[50%] h-[50%]" aria-hidden>
     <path d="M2 6h3l4-3.4v10.8L5 10H2Z" fill="currentColor" />
     {muted ? (
       <path d="M11 5.5 15 10.5M15 5.5 11 10.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -65,8 +86,9 @@ const SoundGlyph = ({ muted }: { muted: boolean }) => (
 /* ------------------------------------------------------------------ overlays */
 
 function Overlay({ children }: { children: React.ReactNode }) {
+  const ref = useStopPointerDown<HTMLDivElement>()
   return (
-    <div className="absolute inset-0 z-20 overflow-y-auto bg-[rgba(4,6,22,0.86)]">
+    <div ref={ref} className="absolute inset-0 z-20 overflow-y-auto bg-[rgba(4,6,22,0.86)]">
       <div className="min-h-full flex items-center justify-center py-8 px-4">{children}</div>
     </div>
   )
@@ -213,6 +235,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<GalaxyEngine | null>(null)
+  const hudButtonsRef = useStopPointerDown<HTMLDivElement>()
 
   const [phase, setPhase] = useState<Phase>('menu')
   const [hud, setHud] = useState<HudState>({ score: 0, hi: 0, lives: 3, wave: 1 })
@@ -242,7 +265,7 @@ export default function App() {
         <div
           ref={frameRef}
           className="relative touch-none"
-          style={{ width: 'min(100%, calc((100dvh - 2.5rem) * 0.75))', aspectRatio: '3 / 4' }}
+          style={{ width: 'min(100%, calc((100dvh - 2.5rem) * 0.75))', aspectRatio: '3 / 4', containerType: 'size' }}
         >
           {/* cabinet bezel */}
           <div className="absolute -inset-1.5 sm:-inset-2.5 border-2 border-[#24327a] bg-[#070a24] shadow-[0_0_60px_rgba(47,74,200,0.28),inset_0_0_30px_rgba(3,5,18,0.9)]" />
@@ -284,7 +307,11 @@ export default function App() {
           </div>
 
           {/* HUD — bottom */}
-          <div className="absolute bottom-0 inset-x-0 z-10 flex items-end justify-between gap-2 px-3 pb-3">
+          <div
+            className="absolute bottom-0 inset-x-0 z-10 flex items-end justify-between gap-2 overflow-hidden"
+            style={{ height: '9cqh', paddingInline: 'min(0.75rem, 3cqh)', paddingBottom: '1.25cqh' }}
+          >
+            <div className="hud-hints min-w-0 flex-1">
             <div className="hidden md:flex items-center gap-4 font-body text-[11px] text-[#7f93d8] pointer-events-none">
               <span className="flex items-center gap-1.5">
                 <kbd className="key">◄</kbd>
@@ -300,20 +327,23 @@ export default function App() {
             <div className="md:hidden font-body text-[10px] text-[#7f93d8] pointer-events-none pb-1.5">
               DRAG TO FLY · HOLD TO FIRE
             </div>
-            <div className="flex gap-2">
+            </div>
+            <div ref={hudButtonsRef} className="flex gap-2 shrink-0">
               {(phase === 'playing' || phase === 'paused') && (
                 <button
                   onClick={() => eng()?.togglePause()}
+                  onMouseDown={noFocusOnPress}
                   aria-label={phase === 'paused' ? 'Resume' : 'Pause'}
-                  className="btn-arcade btn-ghost w-10 h-10 flex items-center justify-center text-photon"
+                  className="btn-arcade btn-ghost hud-btn flex items-center justify-center text-photon"
                 >
                   {phase === 'paused' ? <PlayGlyph /> : <PauseGlyph />}
                 </button>
               )}
               <button
                 onClick={() => eng()?.setMuted(!muted)}
+                onMouseDown={noFocusOnPress}
                 aria-label={muted ? 'Unmute' : 'Mute'}
-                className={`btn-arcade btn-ghost w-10 h-10 flex items-center justify-center ${muted ? 'text-alert' : 'text-photon'}`}
+                className={`btn-arcade btn-ghost hud-btn flex items-center justify-center ${muted ? 'text-alert' : 'text-photon'}`}
               >
                 <SoundGlyph muted={muted} />
               </button>

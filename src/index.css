@@ -157,3 +157,17 @@ kbd.key {
 .stamp-in { animation: stamp-in 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 
 ::selection { background: rgba(63, 232, 255, 0.35); }
+
+/* Bottom HUD row lives in the bottom 9% of the frame (a size container) */
+.hud-btn {
+  width: min(2.5rem, 6.5cqh);
+  height: min(2.5rem, 6.5cqh);
+}
+.hud-hints {
+  display: none;
+}
+@container (min-height: 340px) {
+  .hud-hints {
+    display: block;
+  }
+}
