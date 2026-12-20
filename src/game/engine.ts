@@ -37,7 +37,8 @@ interface Enemy {
   col: number
   x: number
   y: number
-  state: 'pending' | 'enter' | 'form' | 'dive' | 'return'
+  py: number
+  state: 'pending' | 'enter' | 'form' | 'dive'
   pendingT: number
   t: number
   dur: number
@@ -49,7 +50,6 @@ interface Enemy {
   flash: number
   fireMarks: number[]
   firedIdx: number
-  retX: number
   dead: boolean
 }
 
@@ -99,7 +99,7 @@ const CELL_W = 64
 const CELL_H = 56
 const FORM_TOP = 130
 const FORM_CX = VIEW_W / 2
-const PLAYER_Y = VIEW_H - 96
+const PLAYER_Y = VIEW_H - 130
 const PLAYER_SPEED = 440
 const BULLET_SPEED = 800
 const HI_KEY = 'galaxy-raid-hi'
@@ -181,6 +181,14 @@ export class GalaxyEngine {
 
   private onKeyDown = (e: KeyboardEvent) => this.keyDown(e)
   private onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.code)
+  private onBlur = () => {
+    this.keys.clear()
+    this.pointerFire = false
+    this.pointerX = null
+  }
+  private onVisibility = () => {
+    if (document.visibilityState === 'hidden' && this.phase === 'playing') this.togglePause()
+  }
 
   constructor(canvas: HTMLCanvasElement, cbs: EngineCallbacks) {
     this.canvas = canvas
@@ -214,6 +222,8 @@ export class GalaxyEngine {
 
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
+    window.addEventListener('blur', this.onBlur)
+    document.addEventListener('visibilitychange', this.onVisibility)
 
     this.spawnWave(1) // attract-mode formation behind the menu
     this.emitHud()
@@ -224,6 +234,8 @@ export class GalaxyEngine {
     cancelAnimationFrame(this.raf)
     window.removeEventListener('keydown', this.onKeyDown)
     window.removeEventListener('keyup', this.onKeyUp)
+    window.removeEventListener('blur', this.onBlur)
+    document.removeEventListener('visibilitychange', this.onVisibility)
   }
 
   // ------------------------------------------------------------- public API
@@ -282,14 +294,32 @@ export class GalaxyEngine {
   }
 
   toMenu() {
+    this.saveHi()
     this.phase = 'menu'
     this.mode = 'attract'
     this.bullets = []
     this.popups = []
     this.banner = null
     this.player.alive = false
+    this.score = 0
+    this.lives = 3
+    this.wave = 1
+    this.clearing = false
+    this.overTimer = -1
     this.spawnWave(1)
+    this.emitHud()
     this.cbs.onPhase('menu')
+  }
+
+  private saveHi(): boolean {
+    if (this.score <= this.hi) return false
+    this.hi = this.score
+    try {
+      localStorage.setItem(HI_KEY, String(this.hi))
+    } catch {
+      /* noop */
+    }
+    return true
   }
 
   setMuted(m: boolean) {
@@ -302,14 +332,24 @@ export class GalaxyEngine {
     if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault()
     this.keys.add(e.code)
     this.audio.unlock()
-    if (e.code === 'Enter') {
-      if (this.phase === 'menu' || this.phase === 'gameover') this.startGame()
-      else if (this.phase === 'paused') this.togglePause()
+    if (e.metaKey || e.ctrlKey || e.altKey) return // leave browser shortcuts (Cmd+P, Cmd+M…) alone
+    if (e.code === 'Enter' && !e.repeat) {
+      if (this.phase === 'menu' || this.phase === 'gameover') {
+        e.preventDefault()
+        this.startGame()
+      } else if (this.phase === 'paused') {
+        e.preventDefault()
+        this.togglePause()
+      }
     }
     if (e.code === 'KeyP' || e.code === 'Escape') {
-      if (this.phase === 'playing' || this.phase === 'paused') this.togglePause()
+      e.preventDefault()
+      if (!e.repeat && (this.phase === 'playing' || this.phase === 'paused')) this.togglePause()
     }
-    if (e.code === 'KeyM') this.setMuted(!this.audio.muted)
+    if (e.code === 'KeyM') {
+      e.preventDefault()
+      if (!e.repeat) this.setMuted(!this.audio.muted)
+    }
   }
 
   // ------------------------------------------------------------------- loop
@@ -362,7 +402,7 @@ export class GalaxyEngine {
     this.updatePlayer(dt)
     this.updateEnemies(dt)
     this.updateBullets(dt)
-    this.collide()
+    this.collide(dt)
 
     // wave cleared?
     if (this.enemies.length === 0 && this.overTimer < 0) {
@@ -386,7 +426,7 @@ export class GalaxyEngine {
     }
 
     // extra life
-    if (this.score >= this.nextLifeAt) {
+    if (this.overTimer < 0 && this.score >= this.nextLifeAt) {
       this.nextLifeAt += 15000
       if (this.lives < 6) {
         this.lives++
@@ -401,15 +441,7 @@ export class GalaxyEngine {
       this.overTimer -= dt
       if (this.overTimer <= 0) {
         this.phase = 'gameover'
-        const newRecord = this.score > this.hi
-        if (newRecord) {
-          this.hi = this.score
-          try {
-            localStorage.setItem(HI_KEY, String(this.hi))
-          } catch {
-            /* noop */
-          }
-        }
+        const newRecord = this.saveHi()
         this.emitHud()
         this.audio.gameOver()
         this.cbs.onPhase('gameover', { score: this.score, hi: this.hi, newRecord, wave: this.wave })
@@ -481,6 +513,7 @@ export class GalaxyEngine {
           col,
           x: left ? -60 : VIEW_W + 60,
           y: -80,
+          py: -80,
           state: 'pending',
           pendingT: 0.35 + r * 0.4 + i * 0.085 + rnd(0, 0.05),
           t: 0,
@@ -493,7 +526,6 @@ export class GalaxyEngine {
           flash: 0,
           fireMarks: [0.26, 0.52, 0.78],
           firedIdx: 0,
-          retX: VIEW_W / 2,
           dead: false,
         })
       })
@@ -572,6 +604,7 @@ export class GalaxyEngine {
 
     for (const e of this.enemies) {
       e.flash = Math.max(0, e.flash - dt)
+      e.py = e.y
       switch (e.state) {
         case 'pending':
           e.pendingT -= dt
@@ -597,28 +630,15 @@ export class GalaxyEngine {
           const t = Math.min(1, e.t)
           e.x = bez(e.p0.x, e.c1.x, e.c2.x, e.p1.x, t)
           e.y = bez(e.p0.y, e.c1.y, e.c2.y, e.p1.y, t)
-          if (play && this.player.alive) {
-            while (e.firedIdx < e.fireMarks.length && t >= e.fireMarks[e.firedIdx]) {
-              e.firedIdx++
-              this.fireAimed(e.x, e.y + 14, 0.16, ENEMY_SIZE[e.kind].color)
-            }
+          while (e.firedIdx < e.fireMarks.length && t >= e.fireMarks[e.firedIdx]) {
+            e.firedIdx++
+            if (play && this.player.alive) this.fireAimed(e.x, e.y + 14, 0.16, ENEMY_SIZE[e.kind].color)
           }
           if (e.t >= 1) {
-            e.state = 'return'
-            e.retX = this.slot(e.row, e.col).x
-          }
-          break
-        }
-        case 'return': {
-          const dx = e.retX - e.x
-          const dy = -70 - e.y
-          const d = Math.hypot(dx, dy) || 1
-          const sp = 470 * dt
-          e.x += (dx / d) * sp
-          e.y += (dy / d) * sp
-          if (e.y <= -60) {
-            e.x = e.retX
+            // dive finished below the screen: wrap to the top and re-enter the slot
+            e.x = this.slot(e.row, e.col).x
             e.y = -70
+            e.py = e.y
             this.beginEnter(e, true)
           }
           break
@@ -631,8 +651,9 @@ export class GalaxyEngine {
   private fireAimed(x: number, y: number, spread: number, color: string) {
     if (this.bullets.length > 60) return
     const speed = Math.min(250 + this.wave * 26, 440)
-    const ang = Math.atan2(PLAYER_Y - y, this.player.x - x) + rnd(-spread, spread)
-    this.bullets.push({ x, y, vx: Math.cos(ang) * speed, vy: Math.abs(Math.sin(ang)) * speed * 0.6 + speed * 0.55, friendly: false, color })
+    const raw = Math.atan2(PLAYER_Y - y, this.player.x - x) + rnd(-spread, spread)
+    const ang = clamp(raw, 0.35, Math.PI - 0.35)
+    this.bullets.push({ x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, friendly: false, color })
     this.audio.enemyShoot()
   }
 
@@ -646,21 +667,29 @@ export class GalaxyEngine {
   }
 
   // -------------------------------------------------------------- collisions
-  private collide() {
+  private collide(dt: number) {
     const p = this.player
     for (const b of this.bullets) {
       if (b.friendly) {
         for (const e of this.enemies) {
           if (e.dead || e.state === 'pending') continue
           const s = ENEMY_SIZE[e.kind]
-          if (Math.abs(b.x - e.x) < s.hw && Math.abs(b.y - e.y) < s.hh) {
+          // sweep: bullet's vertical span this frame vs enemy's vertical span this frame
+          const b0 = b.y - b.vy * dt
+          const bLo = Math.min(b.y, b0)
+          const bHi = Math.max(b.y, b0)
+          const eLo = Math.min(e.y, e.py) - s.hh
+          const eHi = Math.max(e.y, e.py) + s.hh
+          if (Math.abs(b.x - e.x) < s.hw && bHi > eLo && bLo < eHi) {
+            const hx = b.x
+            const hy = b.y
             b.y = -9999
             e.hp--
             e.flash = 0.13
             if (e.hp <= 0) this.killEnemy(e, true)
             else {
               this.audio.hit()
-              this.burst(b.x, b.y, 5, ENEMY_SIZE[e.kind].color, 130)
+              this.burst(hx, hy, 5, ENEMY_SIZE[e.kind].color, 130)
             }
             break
           }

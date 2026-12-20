@@ -52,12 +52,12 @@ Three enemy classes share one formation (4 HORNETs up front, then two ranks of M
 
 ### Enemy behavior
 
-Every enemy runs through a small state machine — `pending → enter → form → dive → return`:
+Every enemy runs through a small state machine — `pending → enter → form → dive` (a finished dive wraps back to `enter`):
 
 1. **enter** — flies a cubic bezier path in from off-screen (alternating sides per rank), staggered so the wave cascades into place.
 2. **form** — eases into its grid slot. The whole formation sways gently side to side and breathes vertically.
 3. **dive** — periodically, a formed enemy breaks off on a bezier curve aimed *at the player's current position*, firing three aimed shots at set points along the path (more simultaneous divers as waves progress).
-4. **return** — after sweeping past the bottom, it climbs back and re-enters its slot.
+4. **wrap-around** — after sweeping past the bottom, it reappears above the top of the screen and re-enters its slot (it never flies back up through the playfield).
 
 From **wave 2**, a random HORNET also snaps a twin sniper burst directly at you every few seconds.
 
