@@ -133,7 +133,7 @@ The play field is wrapped in an arcade-cabinet bezel with corner brackets, a **s
 
 ### Design
 
-- **Type:** Press Start 2P (display / HUD numerals) + Chakra Petch (body / descriptions), loaded from Google Fonts — offline (including the desktop app without a connection) the game falls back to system fonts.
+- **Type:** Press Start 2P (display / HUD numerals) + Chakra Petch (body / descriptions), self-hosted through `@fontsource` packages (imported in `src/main.tsx`) so the game and desktop app work fully offline.
 - **Palette:** deep space blue-black `#05061a` base with solar yellow `#ffd23f`, alert red `#ff3b5c`, spore magenta `#c05cff`, bio green `#3dff7c`, and photon cyan `#3fe8ff`.
 - Fully responsive and touch-playable; the cabinet letterboxes itself to the viewport height.
 
