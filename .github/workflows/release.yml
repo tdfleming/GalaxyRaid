@@ -1,7 +1,10 @@
 # Builds the desktop installers and attaches them to a draft GitHub Release.
 # To release: bump "version" in package.json, commit, then push a matching tag:
 #   git tag v0.1.0 && git push origin v0.1.0
-# Review the draft release on GitHub and publish it.
+# Review the draft release on GitHub and publish it. Installed apps find the
+# update through the release's latest.json once it is published (not while it
+# is a draft), so keep the .app.tar.gz, .sig and latest.json assets.
+# Needs repo secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
 name: release
 
 on:
@@ -50,6 +53,9 @@ jobs:
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the updater artifacts; installed apps reject unsigned updates.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__ # __VERSION__ is the app version from package.json
           releaseName: 'Galaxy Raid v__VERSION__'

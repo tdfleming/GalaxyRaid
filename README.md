@@ -32,6 +32,8 @@ The builds are not code-signed yet, so the first launch shows a warning:
 - **macOS:** if it says the app "can't be opened", right-click it and choose **Open**, or allow it under **System Settings → Privacy & Security**.
 - **Windows:** if SmartScreen warns about an unknown publisher, click **More info → Run anyway**.
 
+Once installed, the app checks for a newer release each time it starts and offers it on the menu screen (**UPDATE NOW** / **LATER**); it downloads, installs and restarts itself. Version 0.1.0 predates the updater, so update from it by downloading the new installer once.
+
 ### From source
 
 ```bash
@@ -147,15 +149,21 @@ The play field is wrapped in an arcade-cabinet bezel with corner brackets, a **s
 | `npm run build` | Production build to `dist/` |
 | `npm run typecheck` | TypeScript check only (`tsc --noEmit`) |
 | `npm run desktop:dev` | Run the game in a desktop window (Tauri) with hot reload |
-| `npm run desktop:build` | Build the desktop app and installer for the current OS |
+| `npm run desktop:build` | Build the desktop app and installer for the current OS (without updater signing) |
 
 ### Desktop builds and releases
 
 The game ships as a desktop app through [Tauri](https://tauri.app), which wraps the web build in the system webview (WebView2 on Windows, WebKit on macOS). The Tauri project is in `src-tauri/`, and the desktop scripts need a Rust toolchain.
 
-To publish a release, bump `version` in `package.json`, commit, and push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). The `release` GitHub Actions workflow then builds a universal macOS `.dmg` and Windows `.msi`/`.exe` installers and attaches them to a **draft** release for you to review and publish. The macOS job also uploads `Galaxy.Raid_<version>_universal.app.tar.gz`, which is only needed for Tauri's auto-updater (not set up); delete it from the draft before publishing. The builds are not code-signed, so macOS Gatekeeper and Windows SmartScreen show warnings on first launch.
+To publish a release, bump `version` in `package.json`, commit, and push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). The `release` GitHub Actions workflow then builds a universal macOS `.dmg` and Windows `.msi`/`.exe` installers and attaches them to a **draft** release for you to review and publish. Keep every asset when you publish: the `.app.tar.gz`, `.sig` files and `latest.json` are what installed apps download to update themselves. The builds are not code-signed, so macOS Gatekeeper and Windows SmartScreen show warnings on first launch.
 
 The first release, [v0.1.0](https://github.com/tdfleming/GalaxyRaid/releases/tag/v0.1.0), was published on 2026-12-20.
+
+**In-app updates** use Tauri's updater plugin (`src/updater.ts` and the `UpdateBanner` in `src/App.tsx`). On launch the desktop app fetches `latest.json` from the latest published GitHub release; a draft is invisible to it until you publish. Updates must be signed:
+
+- The public key is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
+- The private key and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, which the release workflow uses. Keep a backup of the key file: without it, installed copies can never be updated again.
+- `npm run desktop:build` merges `src-tauri/tauri.local.conf.json` to skip the signed updater artifacts, so local builds don't need the key.
 
 The app icon is generated from `app-icon.svg` with `npx tauri icon app-icon.svg`.
 
